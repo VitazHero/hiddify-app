@@ -20,6 +20,9 @@ import HiddifyCore
     }
     
     func setupFileManager() {
+        if !FilePath.hasSharedContainer {
+            NSLog("ChainVPN: %@", FilePath.sharedContainerError.localizedDescription)
+        }
         FilePath.prepareWorkingDirectory()
         FileManager.default.changeCurrentDirectoryPath(FilePath.sharedDirectory.path)
     }
