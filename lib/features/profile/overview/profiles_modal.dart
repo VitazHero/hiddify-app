@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/failures.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
+import 'package:hiddify/features/chain/overview/multi_hop_page.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_update_dialog.dart';
 import 'package:hiddify/features/profile/widget/profile_tile.dart';
@@ -36,7 +37,7 @@ class ProfilesModal extends HookConsumerWidget {
             child: Stack(
               children: [
                 ListView.separated(
-                  padding: const EdgeInsets.all(12).copyWith(bottom: 12 + 8 + 32),
+                  padding: const EdgeInsets.all(12).copyWith(bottom: 112),
                   separatorBuilder: (context, index) => const Gap(12),
                   controller: scrollController,
                   itemBuilder: (context, index) => ProfileTile(key: ValueKey(data[index].id), profile: data[index]),
@@ -54,6 +55,13 @@ class ProfilesModal extends HookConsumerWidget {
                       alignment: WrapAlignment.center,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        FilledButton.icon(
+                          label: Text(Localizations.localeOf(context).languageCode == 'ru' ? 'Цепочка VPN' : 'VPN chain'),
+                          icon: const Icon(Icons.link),
+                          onPressed: data.isEmpty ? null : () => Navigator.of(context, rootNavigator: true).push(
+                            MaterialPageRoute<void>(builder: (_) => MultiHopPage(profiles: data)),
+                          ),
+                        ),
                         FilledButton.icon(
                           label: Text(t.common.sort, maxLines: 1, overflow: TextOverflow.ellipsis),
                           icon: const Icon(Icons.sort_rounded),
