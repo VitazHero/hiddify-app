@@ -14,7 +14,38 @@ public enum FilePath {
 }
 
 public extension FilePath {
-    static let groupName = "group.\(packageName)"
+    // The standard App Group remains preferred. For this sideload build, discover
+    // the groups from the installed provisioning profile and let iOS verify
+    // access to each candidate. The profile is not bundled by our CI.
+    static let groupName: String = {
+        let original = "group.\(packageName)"
+        let fm = FileManager.default
+        if fm.containerURL(forSecurityApplicationGroupIdentifier: original) != nil {
+            return original
+        }
+        let candidates = provisionedGroups().sorted()
+        if let available = candidates.first(where: {
+            fm.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil
+        }) {
+            return available
+        }
+        return original
+    }()
+
+    private static func provisionedGroups() -> [String] {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url),
+              let start = data.range(of: Data("<?xml".utf8)),
+              let end = data.range(of: Data("</plist>".utf8), options: [], in: start.lowerBound..<data.endIndex),
+              let plist = try? PropertyListSerialization.propertyList(
+                from: data.subdata(in: start.lowerBound..<end.upperBound), options: [], format: nil
+              ),
+              let root = plist as? [String: Any],
+              let entitlements = root["Entitlements"] as? [String: Any],
+              let groups = entitlements["com.apple.security.application-groups"] as? [String]
+        else { return [] }
+        return groups.filter { $0.hasPrefix("group.") }
+    }
 
     private static let defaultSharedDirectory: URL? = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: FilePath.groupName)
 
@@ -28,9 +59,21 @@ public extension FilePath {
 
     // Private storage lets the app open for diagnostics if signing lacks the
     // App Group. VPN startup is forbidden with this fallback.
-    static let sharedDirectory: URL = defaultSharedDirectory ??
-        URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+    static let sharedDirectory: URL = {
+        if let shared = defaultSharedDirectory {
+            // Signing services can reuse groups across apps. Keep our files in
+            // a separate directory, and derive the same host ID in the extension.
+            if groupName != "group.\(packageName)" {
+                let id = Bundle.main.bundleIdentifier ?? packageName
+                let suffix = ".HiddifyPacketTunnel"
+                let host = id.hasSuffix(suffix) ? String(id.dropLast(suffix.count)) : id
+                return shared.appendingPathComponent("ChainVPN-\(host)", isDirectory: true)
+            }
+            return shared
+        }
+        return URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
             .appendingPathComponent("ChainVPN-Local", isDirectory: true)
+    }()
 
     static let cacheDirectory = sharedDirectory
         .appendingPathComponent("Library", isDirectory: true)
