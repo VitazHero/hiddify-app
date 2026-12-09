@@ -15,6 +15,27 @@ class MultiHopPlan {
   final List<Map<String, dynamic>> outbounds;
   final String exitTag;
 
+  /// Hiddify's builder excludes tags containing §hide§ from its selector.
+  /// Keep intermediate hops addressable only as detours, not as exit choices.
+  String toLocalProfileJson() {
+    final tags = <String, String>{
+      for (final node in outbounds)
+        node['tag'] as String: node['tag'] == exitTag
+            ? exitTag
+            : "${node['tag']} §hide§",
+    };
+    return jsonEncode({
+      'outbounds': [
+        for (final node in outbounds)
+          {
+            ...node,
+            'tag': tags[node['tag']],
+            if (node.containsKey('detour')) 'detour': tags[node['detour']],
+          },
+      ],
+    });
+  }
+
   static const supportedTypes = {'vless', 'vmess', 'trojan', 'shadowsocks', 'socks', 'http'};
 
   static MultiHopPlan build({
