@@ -37,6 +37,9 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:hooks_riverpod/misc.dart' show ProviderListenable;
 import 'package:material_ui/material_ui.dart';
 
+// Non-sensitive stage marker for the sideload startup diagnostic screen.
+String chainVpnStartupStage = 'bootstrap';
+
 Future<void> lazyBootstrap(WidgetsBinding widgetsBinding, Environment env) async {
   NativeSplash.preserve(widgetsBinding);
   // phase 1 — console and the in-memory history, before the folders are known
@@ -65,7 +68,7 @@ Future<void> lazyBootstrap(WidgetsBinding widgetsBinding, Environment env) async
   // picked, since nothing could be read from disk before this point.
   logRing.capacity = container.read(Preferences.logBufferSize);
 
-  final enableAnalytics = await _awaitListened(container, analyticsControllerProvider.future);
+  final enableAnalytics = await _init("analytics preference", () => _awaitListened(container, analyticsControllerProvider.future));
   if (enableAnalytics) {
     await _init("analytics", () => container.read(analyticsControllerProvider.notifier).enableAnalytics());
   }
@@ -160,6 +163,7 @@ Future<void> lazyBootstrap(WidgetsBinding widgetsBinding, Environment env) async
   Logger.bootstrap.info("bootstrap took [${stopWatch.elapsedMilliseconds}ms]");
   stopWatch.stop();
 
+  chainVpnStartupStage = "render app";
   runApp(
     UncontrolledProviderScope(
       container: container,
@@ -225,6 +229,7 @@ Future<void> _askWipeDb(ProviderContainer container, Object error) async {
 
 Future<T> _init<T>(String name, Future<T> Function() initializer, {int? timeout}) async {
   final stopWatch = Stopwatch()..start();
+  chainVpnStartupStage = name;
   Logger.bootstrap.info("initializing [$name]");
   Future<T> func() => timeout != null ? initializer().timeout(Duration(milliseconds: timeout)) : initializer();
   try {
