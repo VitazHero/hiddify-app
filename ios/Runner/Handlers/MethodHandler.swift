@@ -157,7 +157,7 @@ public class MethodHandler: NSObject, FlutterPlugin {
                     return
                 }
                 do {
-                    try await VPNManager.shared.setup()
+                    try await VPNManager.shared.setup(createIfMissing: true)
                     try await VPNManager.shared.connect(
                         with: path,
                         grpcServiceModePort: grpcPort,
