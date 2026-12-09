@@ -83,54 +83,70 @@ class VPNManager: ObservableObject {
         timer?.invalidate()
     }
     
-    func setup() async throws {
+    private func packetTunnelIdentifier() throws -> String {
+        guard let plugins = Bundle.main.builtInPlugInsURL,
+              let urls = try? FileManager.default.contentsOfDirectory(at: plugins, includingPropertiesForKeys: nil),
+              let identifier = urls.compactMap({ url -> String? in
+                  guard url.pathExtension == "appex", let bundle = Bundle(url: url),
+                        let ext = bundle.infoDictionary?["NSExtension"] as? [String: Any],
+                        ext["NSExtensionPointIdentifier"] as? String == "com.apple.networkextension.packet-tunnel"
+                  else { return nil }
+                  return bundle.bundleIdentifier
+              }).first else {
+            throw NSError(domain: "ChainVPN.PacketTunnel", code: 2, userInfo: [
+                NSLocalizedDescriptionKey: "Packet Tunnel extension is missing. Keep app extensions when signing with Feather."
+            ])
+        }
+        return identifier
+    }
+
+    func setup(createIfMissing: Bool = false) async throws {
         guard FilePath.hasSharedContainer else { throw FilePath.sharedContainerError }
-        // guard !loaded else { return }
+        try await loadVPNPreference(createIfMissing: createIfMissing)
+    }
+
+    private func loadVPNPreference(createIfMissing: Bool = false) async throws {
+        let identifier = try packetTunnelIdentifier()
+        let managers = try await NETunnelProviderManager.loadAllFromPreferences()
+        if let existing = managers.first(where: {
+            ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == identifier
+        }) {
+            manager = existing
+            state = existing.connection.status
+            loaded = true
+            return
+        }
+        loaded = false
+        state = .invalid
+        // Importing profiles or resuming the app must not request VPN permission.
+        // Create the system VPN profile only on an explicit Connect action.
+        guard createIfMissing else { return }
+        let newManager = NETunnelProviderManager()
+        let proto = NETunnelProviderProtocol()
+        proto.providerBundleIdentifier = identifier
+        proto.serverAddress = "localhost"
+        newManager.protocolConfiguration = proto
+        newManager.localizedDescription = "Hiddify"
+        try await newManager.saveToPreferences()
+        try await newManager.loadFromPreferences()
+        manager = newManager
+        state = newManager.connection.status
         loaded = true
-        do {
-            try await loadVPNPreference()
-        } catch {
-            print(error.localizedDescription)
-        }
     }
-    
-    private func loadVPNPreference() async throws {
-        do {
-            let managers = try await NETunnelProviderManager.loadAllFromPreferences()
-            if let manager = managers.first {
-                self.manager = manager
-                // After relaunch NEVPNStatusDidChange may not fire; read the live tunnel status.
-                self.state = manager.connection.status
-                return
-            }
-            let newManager = NETunnelProviderManager()
-            let `protocol` = NETunnelProviderProtocol()
-            `protocol`.providerBundleIdentifier = (Bundle.main.bundleIdentifier ?? Bundle.main.baseBundleIdentifier) + ".HiddifyPacketTunnel"
-            `protocol`.serverAddress = "localhost"
-            newManager.protocolConfiguration = `protocol`
-            newManager.localizedDescription = "Hiddify"
-            try await newManager.saveToPreferences()
-            try await newManager.loadFromPreferences()
-            self.manager = newManager
-            self.state = newManager.connection.status
-        } catch {
-            print(error.localizedDescription)	
-        }
-    }
-    
+
     private func enableVPNManager() async throws {
+        guard loaded else {
+            throw NSError(domain: "ChainVPN.PacketTunnel", code: 3, userInfo: [
+                NSLocalizedDescriptionKey: "The system VPN profile has not been installed."
+            ])
+        }
         manager.isEnabled = true
         applyOnDemand(VPNConfig.shared.alwaysOn)
         applyKillSwitch()
-
-        do {
-            try await manager.saveToPreferences()
-            try await manager.loadFromPreferences()
-        } catch {
-            print(error.localizedDescription)
-        }
+        try await manager.saveToPreferences()
+        try await manager.loadFromPreferences()
     }
-    
+
     /// The kill switch, the way Apple provides one to a VPN app: with includeAllNetworks, iOS sends
     /// all traffic into the tunnel and drops it while the tunnel is down, until the user
     /// disconnects; excludeLocalNetworks lets the local network through when the user allows it.
