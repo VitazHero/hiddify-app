@@ -3,8 +3,6 @@ on:
   workflow_dispatch:
   push:
     branches: [chainvpn/multi-hop]
-    paths:
-      - '.github/workflows/chainvpn-ios.yml'
 permissions:
   contents: read
 jobs:
