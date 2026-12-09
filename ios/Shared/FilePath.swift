@@ -14,23 +14,70 @@ public enum FilePath {
 }
 
 public extension FilePath {
-    // The standard App Group remains preferred. For this sideload build, discover
-    // the groups from the installed provisioning profile and let iOS verify
-    // access to each candidate. The profile is not bundled by our CI.
-    static let groupName: String = {
-        let original = "group.\(packageName)"
+    private static let originalGroup = "group.\(packageName)"
+
+    // A provisioning profile lists possible groups, not proof that the current
+    // executable can write to them. Test the actual storage before using it.
+    private static let storage: (group: String, directory: URL, shared: Bool) = {
         let fm = FileManager.default
-        if fm.containerURL(forSecurityApplicationGroupIdentifier: original) != nil {
-            return original
+        let candidates = [originalGroup] + provisionedGroups().sorted().filter { $0 != originalGroup }
+        for group in candidates {
+            guard let container = fm.containerURL(forSecurityApplicationGroupIdentifier: group) else {
+                continue
+            }
+            let directory: URL
+            if group == originalGroup {
+                directory = container
+            } else {
+                let id = Bundle.main.bundleIdentifier ?? packageName
+                let suffix = ".HiddifyPacketTunnel"
+                let host = id.hasSuffix(suffix) ? String(id.dropLast(suffix.count)) : id
+                directory = container.appendingPathComponent("ChainVPN-\(host)", isDirectory: true)
+            }
+            if prepareAndProbe(directory) {
+                return (group, directory, true)
+            }
+            NSLog("ChainVPN: App Group storage is not writable")
         }
-        let candidates = provisionedGroups().sorted()
-        if let available = candidates.first(where: {
-            fm.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil
-        }) {
-            return available
+
+        // Only the UI may use private storage. Both VPN startup paths still
+        // reject a missing writable shared container.
+        let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+                .appendingPathComponent("Library/Application Support", isDirectory: true)
+        let local = support.appendingPathComponent("ChainVPN-Local", isDirectory: true)
+        if !prepareAndProbe(local) {
+            NSLog("ChainVPN: private storage is not writable")
         }
-        return original
+        return (originalGroup, local, false)
     }()
+
+    static var groupName: String { storage.group }
+    static var sharedDirectory: URL { storage.directory }
+    static var hasSharedContainer: Bool { storage.shared }
+
+    // Test creation, writing, reading and deleting a unique file, not just
+    // containerURL or isWritableFile. Never overwrite user data.
+    private static func prepareAndProbe(_ base: URL) -> Bool {
+        let fm = FileManager.default
+        let library = base.appendingPathComponent("Library", isDirectory: true)
+        let working = library.appendingPathComponent("Application Support/Working", isDirectory: true)
+        let cache = library.appendingPathComponent("Caches", isDirectory: true)
+        do {
+            for directory in [base, working, cache] {
+                try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+                let probe = directory.appendingPathComponent(".chainvpn-probe-\(UUID().uuidString)")
+                defer { try? fm.removeItem(at: probe) }
+                let bytes = Data([0x43, 0x56])
+                try bytes.write(to: probe, options: .withoutOverwriting)
+                guard try Data(contentsOf: probe) == bytes else { return false }
+                try fm.removeItem(at: probe)
+            }
+            return true
+        } catch {
+            return false
+        }
+    }
 
     private static func provisionedGroups() -> [String] {
         guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
@@ -47,33 +94,11 @@ public extension FilePath {
         return groups.filter { $0.hasPrefix("group.") }
     }
 
-    private static let defaultSharedDirectory: URL? = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: FilePath.groupName)
-
-    static var hasSharedContainer: Bool { defaultSharedDirectory != nil }
-
     static var sharedContainerError: NSError {
         NSError(domain: "ChainVPN.AppGroup", code: 1, userInfo: [
-            NSLocalizedDescriptionKey: "The VPN requires App Groups (\(groupName)) for both the app and the packet tunnel. Re-sign with matching provisioning profiles."
+            NSLocalizedDescriptionKey: "The VPN requires a writable App Group shared by the app and the packet tunnel. Re-sign both with matching provisioning profiles."
         ])
     }
-
-    // Private storage lets the app open for diagnostics if signing lacks the
-    // App Group. VPN startup is forbidden with this fallback.
-    static let sharedDirectory: URL = {
-        if let shared = defaultSharedDirectory {
-            // Signing services can reuse groups across apps. Keep our files in
-            // a separate directory, and derive the same host ID in the extension.
-            if groupName != "group.\(packageName)" {
-                let id = Bundle.main.bundleIdentifier ?? packageName
-                let suffix = ".HiddifyPacketTunnel"
-                let host = id.hasSuffix(suffix) ? String(id.dropLast(suffix.count)) : id
-                return shared.appendingPathComponent("ChainVPN-\(host)", isDirectory: true)
-            }
-            return shared
-        }
-        return URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
-            .appendingPathComponent("ChainVPN-Local", isDirectory: true)
-    }()
 
     static let cacheDirectory = sharedDirectory
         .appendingPathComponent("Library", isDirectory: true)
