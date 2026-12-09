@@ -97,10 +97,19 @@ public class MethodHandler: NSObject, FlutterPlugin {
                         result(FlutterError(code: String(error.code), message: error.localizedDescription, details: nil))
                         return
                     }
+                    // Foreground core parses and downloads profiles independently
+                    // of the privileged packet tunnel. A missing App Group must
+                    // not prevent creation of the Dart foreground gRPC client.
+                    if !FilePath.hasSharedContainer {
+                        NSLog("ChainVPN: profile import available; VPN unavailable: %@", FilePath.sharedContainerError.localizedDescription)
+                        await mainResult(["status": "Stopped"])
+                        return
+                    }
                     do {
                         try await VPNManager.shared.setup()
                     } catch {
-                        result(FlutterError(code: "SETUP", message: error.localizedDescription, details: nil))
+                        NSLog("ChainVPN: VPN setup failed: %@", error.localizedDescription)
+                        await mainResult(["status": "Stopped"])
                         return
                     }
                     await mainResult(VPNManager.shared.statusPayload())
@@ -108,15 +117,26 @@ public class MethodHandler: NSObject, FlutterPlugin {
         case "setup_vpn":
             // Reload NE preferences and publish the live tunnel status (app relaunch / resume).
             Task {
+                // A VPN status refresh must not disable the foreground parser.
+                if !FilePath.hasSharedContainer {
+                    await mainResult(["status": "Stopped"])
+                    return
+                }
                 do {
                     try await VPNManager.shared.setup()
                     await mainResult(VPNManager.shared.statusPayload())
                 } catch {
-                    await mainResult(FlutterError(code: "SETUP", message: error.localizedDescription, details: nil))
+                    NSLog("ChainVPN: VPN status unavailable: %@", error.localizedDescription)
+                    await mainResult(["status": "Stopped"])
                 }
             }
         case "start":
             Task {
+                // Do not start a system tunnel using private app-only storage.
+                guard FilePath.hasSharedContainer else {
+                    await mainResult(FlutterError(code: "APP_GROUP_REQUIRED", message: FilePath.sharedContainerError.localizedDescription, details: nil))
+                    return
+                }
                 guard
                     let args = call.arguments as? [String:Any?],
                     let path = args["path"] as? String,
