@@ -48,6 +48,10 @@ sealed class ConnectionFailure with _$ConnectionFailure, Failure {
 
   factory ConnectionFailure.fromError(Object error, [StackTrace? stackTrace]) => switch (error) {
     ConnectionFailure() => error,
+    PlatformException(code: 'APP_GROUP_REQUIRED', :final message) => ConnectionFailure.missingVpnPermission(
+      message,
+    ),
+    PlatformException(code: 'SETUP_CONNECTION', :final message) => ConnectionFailure.unexpected(message, stackTrace),
     PlatformException(code: 'MACOS_VPN_APPROVAL_REQUIRED', :final message) => ConnectionFailure.missingVpnPermission(
       message,
     ),
