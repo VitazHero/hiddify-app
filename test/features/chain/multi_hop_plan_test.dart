@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hiddify/features/chain/model/multi_hop_plan.dart';
 
@@ -24,6 +26,12 @@ void main() {
     expect(plan.outbounds[1]['detour'], 'chainvpn-hop-1');
     expect(plan.outbounds[2]['detour'], 'chainvpn-hop-2');
     expect(plan.exitTag, 'chainvpn-hop-3');
+    final saved = jsonDecode(plan.toLocalProfileJson()) as Map;
+    final nodes = saved['outbounds'] as List;
+    expect(nodes[0]['tag'], 'chainvpn-hop-1 §hide§');
+    expect(nodes[1]['detour'], nodes[0]['tag']);
+    expect(nodes[2]['detour'], nodes[1]['tag']);
+    expect(nodes[2]['tag'], plan.exitTag);
     expect(first['tag'], 'same');
     expect(last.containsKey('detour'), isFalse);
     expect(plan.outbounds.first['tls'], first['tls']);
