@@ -16,6 +16,7 @@ class PacketTunnelProvider: ExtensionProvider {
     // var trafficReader: TrafficReader!
     
     override func startTunnel(options: [String : NSObject]?) async throws {
+        guard FilePath.hasSharedContainer else { throw FilePath.sharedContainerError }
 //    override func startTunnel(options: [String : NSObject]?, completionHandler: @escaping (Error?) -> Void) {
 
         NSLog("H?C1")
