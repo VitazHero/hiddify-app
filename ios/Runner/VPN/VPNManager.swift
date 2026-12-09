@@ -84,6 +84,7 @@ class VPNManager: ObservableObject {
     }
     
     func setup() async throws {
+        guard FilePath.hasSharedContainer else { throw FilePath.sharedContainerError }
         // guard !loaded else { return }
         loaded = true
         do {
@@ -264,6 +265,7 @@ class VPNManager: ObservableObject {
     }
     
     func connect(with config: String, grpcServiceModePort: Int, disableMemoryLimit: Bool = false) async throws {
+        guard FilePath.hasSharedContainer else { throw FilePath.sharedContainerError }
         
         await set(upload: 0, download: 0)
 //        guard state == .disconnected else { return }
