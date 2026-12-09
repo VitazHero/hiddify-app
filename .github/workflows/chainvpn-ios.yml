@@ -24,10 +24,10 @@ jobs:
       - name: Package unsigned IPA for later signing
         run: |
           set -euo pipefail
-          test -d build/ios/iphoneos/Runner.app
-          test -d build/ios/iphoneos/Runner.app/PlugIns/HiddifyPacketTunnel.appex
+          test -d build/ios/iphoneos/Hiddify.app
+          test -d build/ios/iphoneos/Hiddify.app/PlugIns/HiddifyPacketTunnel.appex
           mkdir -p Payload
-          ditto build/ios/iphoneos/Runner.app Payload/Runner.app
+          ditto build/ios/iphoneos/Hiddify.app Payload/Hiddify.app
           ditto -c -k --keepParent Payload ChainVPN-unsigned.ipa
       - uses: actions/upload-artifact@v6
         with:
