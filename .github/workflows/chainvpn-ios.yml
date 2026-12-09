@@ -1,8 +1,8 @@
-name: ChainVPN unsigned iOS
+name: ChainVPN Feather compatibility
 on:
   workflow_dispatch:
   push:
-    branches: [chainvpn/multi-hop]
+    branches: [chainvpn/feather-compatible]
 permissions:
   contents: read
 jobs:
@@ -28,10 +28,11 @@ jobs:
           test -d build/ios/iphoneos/Hiddify.app/PlugIns/HiddifyPacketTunnel.appex
           mkdir -p Payload
           ditto build/ios/iphoneos/Hiddify.app Payload/Hiddify.app
-          ditto -c -k --keepParent Payload ChainVPN-unsigned.ipa
+          rm -rf Payload/Hiddify.app/PlugIns/HiddifyWidget.appex
+          ditto -c -k --keepParent Payload ChainVPN-Feather.ipa
       - uses: actions/upload-artifact@v6
         with:
-          name: ChainVPN-unsigned-IPA
-          path: ChainVPN-unsigned.ipa
+          name: ChainVPN-Feather-IPA
+          path: ChainVPN-Feather.ipa
           if-no-files-found: error
           retention-days: 7
