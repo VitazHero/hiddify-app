@@ -1,0 +1,39 @@
+name: ChainVPN unsigned iOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [chainvpn/multi-hop]
+    paths:
+      - '.github/workflows/chainvpn-ios.yml'
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      CHANNEL: dev
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-flutter
+        with:
+          platform: ios
+          install-deps: 'false'
+      - name: Test chain configuration
+        run: flutter test test/features/chain/multi_hop_plan_test.dart
+      - name: Compile device build without signing
+        run: make ios-validate
+      - name: Package unsigned IPA for later signing
+        run: |
+          set -euo pipefail
+          test -d build/ios/iphoneos/Runner.app
+          test -d build/ios/iphoneos/Runner.app/PlugIns/HiddifyPacketTunnel.appex
+          mkdir -p Payload
+          ditto build/ios/iphoneos/Runner.app Payload/Runner.app
+          ditto -c -k --keepParent Payload ChainVPN-unsigned.ipa
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ChainVPN-unsigned-IPA
+          path: ChainVPN-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
