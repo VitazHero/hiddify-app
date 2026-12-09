@@ -105,7 +105,7 @@ class VPNManager: ObservableObject {
             }
             let newManager = NETunnelProviderManager()
             let `protocol` = NETunnelProviderProtocol()
-            `protocol`.providerBundleIdentifier = Bundle.main.baseBundleIdentifier + ".HiddifyPacketTunnel"
+            `protocol`.providerBundleIdentifier = (Bundle.main.bundleIdentifier ?? Bundle.main.baseBundleIdentifier) + ".HiddifyPacketTunnel"
             `protocol`.serverAddress = "localhost"
             newManager.protocolConfiguration = `protocol`
             newManager.localizedDescription = "Hiddify"
@@ -279,7 +279,7 @@ class VPNManager: ObservableObject {
             try manager.connection.startVPNTunnel(options: options)
             
         } catch {
-            print(error.localizedDescription)
+            throw error
         }
         connectTime = .now
     }
