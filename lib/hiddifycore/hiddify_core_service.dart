@@ -250,7 +250,14 @@ class HiddifyCoreService with InfraLogger {
           return left(failure);
         }
       }
-      final background = await core.setupBackground(path, name);
+      final CoreStatus background;
+      try {
+        background = await core.setupBackground(path, name);
+      } catch (error, stackTrace) {
+        statusController.add(currentState = const CoreStatus.stopped());
+        if (_stopRequests.value != stops) return right(unit);
+        return left(ConnectionFailure.fromError(error, stackTrace));
+      }
       if (background != const CoreStatus.started()) {
         statusController.add(currentState = const CoreStatus.stopped());
         // the user disconnected while the background core was starting, which stopped it: the start
