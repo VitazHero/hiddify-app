@@ -6,6 +6,7 @@ import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/router/bottom_sheets/bottom_sheets_notifier.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
+import 'package:hiddify/features/chain/overview/multi_hop_page.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
 import 'package:hiddify/features/profile/overview/profiles_update_dialog.dart';
 import 'package:hiddify/features/profile/widget/profile_tile.dart';
@@ -46,6 +47,14 @@ class ProfilesPage extends HookConsumerWidget {
       appBar: AppBar(
         title: Text(t.pages.profiles.title),
         actions: [
+          if (asyncProfiles.asData?.value.isNotEmpty == true)
+            IconButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => MultiHopPage(profiles: asyncProfiles.requireValue)),
+              ),
+              icon: const Icon(Icons.link),
+              tooltip: Localizations.localeOf(context).languageCode == 'ru' ? 'Цепочка VPN' : 'VPN chain',
+            ),
           IconButton(
             onPressed: () => startProfilesUpdate(ref),
             icon: const Icon(Icons.sync_rounded),

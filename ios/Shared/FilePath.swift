@@ -16,9 +16,21 @@ public enum FilePath {
 public extension FilePath {
     static let groupName = "group.\(packageName)"
 
-    private static let defaultSharedDirectory: URL! = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: FilePath.groupName)
+    private static let defaultSharedDirectory: URL? = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: FilePath.groupName)
 
-    static let sharedDirectory = defaultSharedDirectory!
+    static var hasSharedContainer: Bool { defaultSharedDirectory != nil }
+
+    static var sharedContainerError: NSError {
+        NSError(domain: "ChainVPN.AppGroup", code: 1, userInfo: [
+            NSLocalizedDescriptionKey: "The VPN requires App Groups (\(groupName)) for both the app and the packet tunnel. Re-sign with matching provisioning profiles."
+        ])
+    }
+
+    // Private storage lets the app open for diagnostics if signing lacks the
+    // App Group. VPN startup is forbidden with this fallback.
+    static let sharedDirectory: URL = defaultSharedDirectory ??
+        URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+            .appendingPathComponent("ChainVPN-Local", isDirectory: true)
 
     static let cacheDirectory = sharedDirectory
         .appendingPathComponent("Library", isDirectory: true)
